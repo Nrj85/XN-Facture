@@ -4812,9 +4812,11 @@ navigateur du titulaire · widget servi sur `/connexion`, `/inscription`,
 `/mot-de-passe-oublie`, aucune violation de CSP, aucun débordement à 1440 et
 500 px.
 
-⚠️ **CE QUI N'A PAS ÉTÉ JOUÉ EN PRODUCTION** : inscription, mot de passe oublié
-et changement de mot de passe avec un vrai jeton. Même code, même mécanisme,
-mais pas constaté.
+**Inscription et mot de passe oublié éprouvés par le titulaire** le même jour,
+avec un vrai jeton — déclaration de l'utilisateur, pas une mesure de ma part.
+
+⚠️ **CE QUI N'A PAS ÉTÉ JOUÉ EN PRODUCTION** : le changement de mot de passe
+(Paramètres > Sécurité). Même mécanisme, mais pas constaté.
 
 ⚠️ **UN CHROME HEADLESS NE REÇOIT JAMAIS DE JETON RÉEL** : Cloudflare lui
 demande de cocher la case — c'est son travail. Les contrôles automatisés
