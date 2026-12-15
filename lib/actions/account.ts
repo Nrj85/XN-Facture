@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient, createIsolatedClient } from '@/lib/supabase/server';
 import { fail, ok, type ActionResult } from '@/lib/actions/result';
-import { translateAuthError } from '@/lib/auth-errors';
+import { isCaptchaError, translateAuthError } from '@/lib/auth-errors';
 
 /**
  * Nom affiché du compte.
@@ -57,6 +57,7 @@ export async function updateDisplayNameAction(name: string): Promise<ActionResul
 export async function updatePasswordAction(
   currentPassword: string,
   newPassword: string,
+  captchaToken?: string | null,
 ): Promise<ActionResult<undefined>> {
   if (!currentPassword) return fail('Saisissez votre mot de passe actuel.');
   if (newPassword.length < 8) {
@@ -82,9 +83,17 @@ export async function updatePasswordAction(
   const { error: verification } = await createIsolatedClient().auth.signInWithPassword({
     email,
     password: currentPassword,
+    // ⚠️ **CETTE VÉRIFICATION EST UNE CONNEXION, donc le Captcha s'y applique
+    // aussi.** Sans jeton, une fois le Captcha activé chez Supabase, chaque
+    // changement de mot de passe serait refusé — et lu ci-dessous comme
+    // « mot de passe actuel incorrect ».
+    options: captchaToken ? { captchaToken } : undefined,
   });
 
   if (verification) {
+    if (isCaptchaError(verification.message)) {
+      return fail(translateAuthError(verification.message));
+    }
     const normalise = verification.message.toLowerCase();
     if (normalise.includes('rate limit') || normalise.includes('too many')) {
       return fail(translateAuthError(verification.message));

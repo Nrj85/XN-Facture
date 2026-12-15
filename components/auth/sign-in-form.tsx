@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { AuthCard } from '@/components/auth/auth-card';
 import { GoogleButton } from '@/components/auth/google-button';
+import { Turnstile } from '@/components/auth/turnstile';
 import { signIn } from '@/lib/actions/auth';
 
 /**
@@ -39,6 +40,8 @@ export function SignInForm({ googleEnabled = false }: { googleEnabled?: boolean 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
@@ -46,9 +49,11 @@ export function SignInForm({ googleEnabled = false }: { googleEnabled?: boolean 
     setError(undefined);
 
     startTransition(async () => {
-      const result = await signIn(email, password);
+      const result = await signIn(email, password, captcha);
       if (!result.ok) {
         setError(result.error);
+        // Le jeton a été consommé par cette tentative : on en redemande un.
+        setCaptchaReset((n) => n + 1);
         return;
       }
       router.replace(next && next.startsWith('/') ? next : '/dashboard');
@@ -129,6 +134,8 @@ export function SignInForm({ googleEnabled = false }: { googleEnabled?: boolean 
             </Link>
           </p>
         </div>
+
+        <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
 
         <Button type="submit" disabled={pending} className="w-full gap-2">
           {pending && (

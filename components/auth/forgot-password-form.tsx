@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { AuthCard } from '@/components/auth/auth-card';
+import { Turnstile } from '@/components/auth/turnstile';
 import { requestPasswordReset } from '@/lib/actions/auth';
 
 /** Motifs renvoyés par le callback quand un lien n'a pas abouti. */
@@ -22,6 +23,8 @@ export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
@@ -29,9 +32,11 @@ export function ForgotPasswordForm() {
     setError(undefined);
 
     startTransition(async () => {
-      const result = await requestPasswordReset(email);
+      const result = await requestPasswordReset(email, captcha);
       if (!result.ok) {
         setError(result.error);
+        // Le jeton a été consommé par cette tentative : on en redemande un.
+        setCaptchaReset((n) => n + 1);
         return;
       }
       setSent(true);
@@ -107,6 +112,8 @@ export function ForgotPasswordForm() {
             />
           )}
         </Field>
+
+        <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
 
         <Button type="submit" disabled={pending} className="w-full gap-2">
           {pending && (

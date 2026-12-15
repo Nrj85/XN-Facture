@@ -8,7 +8,7 @@ import { fail, ok, type ActionResult } from '@/lib/actions/result';
 import { googleSignInEnabled } from '@/lib/auth-providers';
 import { parsePlan } from '@/lib/plans';
 import { siteOrigin } from '@/lib/site-origin';
-import { translateAuthError } from '@/lib/auth-errors';
+import { isCaptchaError, translateAuthError } from '@/lib/auth-errors';
 import { cookies } from 'next/headers';
 import { ACQUISITION_COOKIE, parseAcquisition } from '@/lib/acquisition';
 
@@ -88,12 +88,17 @@ function cheminInterne(valeur: string | null | undefined): string | null {
 export async function signIn(
   email: string,
   password: string,
+  captchaToken?: string | null,
 ): Promise<ActionResult<undefined>> {
   const supabase = createClient();
 
+  // Le jeton Turnstile n'est transmis que s'il existe : tant que le Captcha
+  // n'est pas activé chez Supabase, il est ignoré ; une fois activé, il est
+  // exigé. Voir `components/auth/turnstile.tsx`.
   const { error } = await supabase.auth.signInWithPassword({
     email: email.trim(),
     password,
+    options: captchaToken ? { captchaToken } : undefined,
   });
 
   if (error) return fail(translateAuthError(error.message));
@@ -187,6 +192,7 @@ export async function signUp(
   fullName: string,
   companyName: string,
   requestedPlan?: string | null,
+  captchaToken?: string | null,
 ): Promise<ActionResult<{ needsConfirmation: boolean }>> {
   const supabase = createClient();
 
@@ -203,6 +209,7 @@ export async function signUp(
     email: email.trim(),
     password,
     options: {
+      ...(captchaToken ? { captchaToken } : {}),
       data: {
         full_name: fullName.trim(),
         // ⚠️ **DÉFAUT RÉPARÉ le 22 sept. 2026 : la formule choisie était
@@ -314,7 +321,10 @@ export async function signOut(): Promise<void> {
  * Seule exception : la limite de débit, qu'il faut dire — sinon l'utilisateur
  * réessaie en boucle sans jamais rien recevoir.
  */
-export async function requestPasswordReset(email: string): Promise<ActionResult<undefined>> {
+export async function requestPasswordReset(
+  email: string,
+  captchaToken?: string | null,
+): Promise<ActionResult<undefined>> {
   const trimmed = email.trim();
   if (!trimmed) return fail('L’adresse email est obligatoire.');
 
@@ -322,10 +332,15 @@ export async function requestPasswordReset(email: string): Promise<ActionResult<
 
   const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
     redirectTo: `${await siteOrigin()}/api/auth/confirmation?suite=%2Fnouveau-mot-de-passe`,
+    ...(captchaToken ? { captchaToken } : {}),
   });
 
   if (error) {
     const normalized = error.message.toLowerCase();
+    // ⚠️ Un refus de captcha ne révèle rien sur l'existence du compte : il
+    // DOIT remonter. Avalé, l'écran annoncerait « email envoyé » alors que
+    // Supabase n'a rien envoyé à personne.
+    if (isCaptchaError(error.message)) return fail(translateAuthError(error.message));
     if (normalized.includes('rate limit') || normalized.includes('too many')) {
       return fail(translateAuthError(error.message));
     }

@@ -4791,10 +4791,45 @@ le même code échoue au deuxième usage et accuse la garde. Attendre une fenêt
 | Point | État |
 |---|---|
 | **Mots de passe compromis** (`password_hibp_enabled`) | **Bloqué : `402 Payment Required`** — plan Supabase payant. Le message français est écrit, déployé et placé AVANT le fourre-tout de `translateAuthError` ; il n'attend que le réglage |
-| **CAPTCHA** (`security_captcha_enabled`) | Exige un compte hCaptcha ou Turnstile et ses clés : **impossible sans l'utilisateur** |
+| **CAPTCHA** (`security_captcha_enabled`) | **EN COURS — 15 déc. 2026.** Turnstile, widget créé chez Cloudflare (`www.xn-facture.com` + apex, mode Géré). Code livré, voir « Captcha Turnstile » juste dessous. **Le réglage Supabase est DÉSACTIVÉ** jusqu'à vérification en production |
 | **`PUT /auth/v1/user` change le mot de passe sans l'ancien** | `security_update_password_require_reauthentication` et `..._require_current_password` valent `false`. Notre Server Action exige l'ancien, **mais l'appel direct à l'API le contourne**. Basculer le réglage sans adapter le code **casserait les changements de mot de passe pour tout le monde** : c'est un changement en deux temps (code, puis réglage), à faire avec une vérification dédiée |
 | **Signature du webhook Tara** | **Toujours non publiée** par Tara — mais ce n'est plus bloquant : `POST /transactions/status` permet de **ne pas croire** la notification et d'aller lire l'état réel. Voir « Tara (Dikalo) », §2 |
 | ~~**`/favicon.ico` répond 404**~~ | **RÉGLÉ le 28 sept. 2026** — le projet n'avait **aucune** icône. Voir ci-dessous |
+
+#### Captcha Turnstile — 15 déc. 2026
+
+⚠️ **ACTIVER LE CAPTCHA CHEZ SUPABASE AVANT LE CODE FERME LA PORTE À TOUT LE
+MONDE — et c'est arrivé.** Le 15 déc. 2026 le réglage a été enregistré avant le
+déploiement : connexion, inscription et mot de passe oublié refusaient tous
+`400 captcha_failed « no captcha_token found »`. Google seul passait. Découvert
+par MON test local, dont le mauvais mot de passe recevait un refus de captcha
+au lieu d'« incorrect ». **Ordre obligatoire : déployer, vérifier, PUIS activer.**
+
+**La sonde qui tranche** (lecture seule, clé `anon`) : un `POST
+/auth/v1/token?grant_type=password` sans jeton, avec un faux compte. Captcha
+inactif → `invalid_credentials` ; actif → `captcha_failed`.
+
+- `components/auth/turnstile.tsx` est le **seul** widget. Sans
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, rien ne s'affiche et aucun jeton ne part.
+  Clé publique `0x4AAAAAAGxClxohFvlW1kBh`, sur Vercel en Config, Production. Le
+  SECRET vit chez Supabase seulement.
+- ⚠️ **QUATRE appels, pas trois** : `signIn`, `signUp`, `requestPasswordReset`
+  **et `updatePasswordAction`** — la vérification de l'ancien mot de passe EST
+  une connexion. Sans jeton, chaque changement de mot de passe aurait été lu
+  « mot de passe actuel incorrect ».
+- ⚠️ **`isCaptchaError` passe AVANT les erreurs avalées.** Le mot de passe
+  oublié avale tout (anti-énumération) : un refus de captcha y aurait affiché
+  « email envoyé » sans que rien ne parte.
+- ⚠️ **Un jeton ne sert qu'une fois** : `resetKey` en redemande un après
+  chaque réponse du serveur.
+- ⚠️ **L'iframe vit dans un shadow root FERMÉ** : `querySelector('iframe')` ne
+  la trouve jamais. Vérifier par `input[name="cf-turnstile-response"]` et par
+  une capture.
+- ⚠️ **En local, une fois le Captcha actif, la connexion échoue** : la clé de
+  test `1x00000000000000000000AA` produit un jeton que le VRAI secret refuse,
+  et `localhost` n'est pas dans les noms d'hôte du widget.
+- ⚠️ **Les scripts de test qui appellent `/auth/v1/signup` ou
+  `/auth/v1/token` en direct échoueront aussi** une fois le Captcha actif.
 
 ⚠️ **Le 404 du favicon a fait échouer mon contrôle de CSP à tort.** Le test comptait toute
 erreur réseau comme une violation. Il existait déjà sur la production **avant** la CSP :

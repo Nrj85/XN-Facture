@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { Turnstile } from '@/components/auth/turnstile';
 import { updateEmailAction, updatePasswordAction } from '@/lib/actions/account';
 import { useT } from '@/lib/i18n/context';
 
@@ -40,6 +41,8 @@ export function SecurityForm({ currentEmail }: { currentEmail: string }) {
   const [mdpEnCours, startMdp] = useTransition();
   const [erreurMdp, setErreurMdp] = useState<string | null>(null);
   const [mdpChange, setMdpChange] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   function soumettreEmail(event: React.FormEvent) {
     event.preventDefault();
@@ -69,7 +72,10 @@ export function SecurityForm({ currentEmail }: { currentEmail: string }) {
     }
 
     startMdp(async () => {
-      const result = await updatePasswordAction(actuel, nouveau);
+      const result = await updatePasswordAction(actuel, nouveau, captcha);
+      // Le jeton a été consommé par la vérification de l'ancien mot de passe,
+      // qu'elle ait réussi ou non : on en redemande un dans les deux cas.
+      setCaptchaReset((n) => n + 1);
       if (!result.ok) {
         setErreurMdp(result.error);
         return;
@@ -218,6 +224,19 @@ export function SecurityForm({ currentEmail }: { currentEmail: string }) {
               )}
             </Field>
           </div>
+
+          {/* ⚠️ Monté seulement quand on commence à saisir : le script de
+              Cloudflare ne se charge donc pas à chaque visite de Paramètres,
+              sur un réseau lent, pour un geste rare. La vérification de
+              l'ancien mot de passe est une CONNEXION : le Captcha s'y
+              applique. */}
+          {actuel && (
+            <Turnstile
+              onToken={setCaptcha}
+              resetKey={captchaReset}
+              className="max-w-[640px]"
+            />
+          )}
 
           {erreurMdp && (
             <p role="alert" className="text-[12.5px] font-medium text-status-overdue">

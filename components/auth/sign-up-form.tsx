@@ -11,6 +11,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { AuthCard } from '@/components/auth/auth-card';
 import { ChosenPlan } from '@/components/auth/chosen-plan';
 import { GoogleButton } from '@/components/auth/google-button';
+import { Turnstile } from '@/components/auth/turnstile';
 import { signUp } from '@/lib/actions/auth';
 import { type PlanCode } from '@/lib/plans';
 
@@ -43,6 +44,8 @@ export function SignUpForm({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
@@ -50,9 +53,11 @@ export function SignUpForm({
     setError(undefined);
 
     startTransition(async () => {
-      const result = await signUp(email, password, fullName, companyName, plan);
+      const result = await signUp(email, password, fullName, companyName, plan, captcha);
       if (!result.ok) {
         setError(result.error);
+        // Le jeton a été consommé par cette tentative : on en redemande un.
+        setCaptchaReset((n) => n + 1);
         return;
       }
       // Selon la configuration du projet, Supabase exige ou non une
@@ -190,6 +195,8 @@ export function SignUpForm({
             />
           )}
         </Field>
+
+        <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
 
         <Button type="submit" disabled={pending} className="w-full gap-2">
           {pending && (

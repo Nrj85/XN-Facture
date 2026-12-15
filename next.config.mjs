@@ -68,7 +68,14 @@ const enDeveloppement = process.env.NODE_ENV !== 'production';
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${enDeveloppement ? " 'unsafe-eval'" : ''}`,
+  // `challenges.cloudflare.com` : le script Turnstile (anti-robot des écrans
+  // d'authentification). Sans lui ET sans la ligne `frame-src` plus bas, le
+  // widget ne s'affiche pas, aucun jeton n'est produit, et — une fois le
+  // Captcha activé chez Supabase — plus personne ne peut se connecter.
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${enDeveloppement ? " 'unsafe-eval'" : ''}`,
+  // Turnstile se rend dans une iframe. Sans cette directive, `default-src
+  // 'self'` la bloquerait.
+  'frame-src https://challenges.cloudflare.com',
   "style-src 'self' 'unsafe-inline'",
   // `data:` porte le logo de l'entreprise (validé par ailleurs) ; `blob:` sert
   // aux aperçus produits dans le navigateur.

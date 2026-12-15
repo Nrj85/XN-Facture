@@ -12,8 +12,31 @@
  * privée.
  */
 
+/**
+ * Refus de la vérification anti-robot (Turnstile) par Supabase.
+ *
+ * Messages GoTrue : « captcha protection: request disallowed
+ * (no-captcha-response) » quand aucun jeton n'est venu, « captcha
+ * verification process failed » quand Cloudflare l'a refusé (expiré, déjà
+ * consommé, domaine non autorisé).
+ *
+ * ⚠️ **Exportée parce que deux actions AVALENT leurs erreurs par conception**
+ * — le mot de passe oublié (anti-énumération) et la vérification de l'ancien
+ * mot de passe (qui répond « incorrect » à tout). Sans ce test placé AVANT,
+ * un refus de captcha y deviendrait « email envoyé » ou « mot de passe
+ * actuel incorrect » : deux mensonges.
+ */
+export function isCaptchaError(message: string): boolean {
+  return message.toLowerCase().includes('captcha');
+}
+
 export function translateAuthError(message: string): string {
   const normalized = message.toLowerCase();
+  // En tête : aucun autre motif ne doit l'attraper, et le remède n'a rien à
+  // voir avec la saisie.
+  if (isCaptchaError(message)) {
+    return 'La vérification anti-robot n’a pas abouti ou a expiré. Attendez que la case soit validée sous le formulaire, puis réessayez.';
+  }
   if (normalized.includes('invalid login credentials')) {
     return 'Email ou mot de passe incorrect.';
   }
