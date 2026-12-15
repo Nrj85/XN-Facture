@@ -4791,7 +4791,7 @@ le même code échoue au deuxième usage et accuse la garde. Attendre une fenêt
 | Point | État |
 |---|---|
 | **Mots de passe compromis** (`password_hibp_enabled`) | **Bloqué : `402 Payment Required`** — plan Supabase payant. Le message français est écrit, déployé et placé AVANT le fourre-tout de `translateAuthError` ; il n'attend que le réglage |
-| **CAPTCHA** (`security_captcha_enabled`) | **EN COURS — 15 déc. 2026.** Turnstile, widget créé chez Cloudflare (`www.xn-facture.com` + apex, mode Géré). Code livré, voir « Captcha Turnstile » juste dessous. **Le réglage Supabase est DÉSACTIVÉ** jusqu'à vérification en production |
+| ~~**CAPTCHA**~~ (`security_captcha_enabled`) | **ACTIF EN PRODUCTION depuis le 15 déc. 2026.** Turnstile, widget Cloudflare (`www.xn-facture.com` + apex, mode Géré). Voir « Captcha Turnstile » juste dessous |
 | **`PUT /auth/v1/user` change le mot de passe sans l'ancien** | `security_update_password_require_reauthentication` et `..._require_current_password` valent `false`. Notre Server Action exige l'ancien, **mais l'appel direct à l'API le contourne**. Basculer le réglage sans adapter le code **casserait les changements de mot de passe pour tout le monde** : c'est un changement en deux temps (code, puis réglage), à faire avec une vérification dédiée |
 | **Signature du webhook Tara** | **Toujours non publiée** par Tara — mais ce n'est plus bloquant : `POST /transactions/status` permet de **ne pas croire** la notification et d'aller lire l'état réel. Voir « Tara (Dikalo) », §2 |
 | ~~**`/favicon.ico` répond 404**~~ | **RÉGLÉ le 28 sept. 2026** — le projet n'avait **aucune** icône. Voir ci-dessous |
@@ -4804,6 +4804,27 @@ déploiement : connexion, inscription et mot de passe oublié refusaient tous
 `400 captcha_failed « no captcha_token found »`. Google seul passait. Découvert
 par MON test local, dont le mauvais mot de passe recevait un refus de captcha
 au lieu d'« incorrect ». **Ordre obligatoire : déployer, vérifier, PUIS activer.**
+
+**Vérifié en production, Captcha ACTIF** : sans jeton → `captcha_failed (no
+captcha_token found)` · faux jeton → `captcha_failed (invalid-input-response)`,
+donc Cloudflare contrôle réellement · **connexion réelle réussie** depuis le
+navigateur du titulaire · widget servi sur `/connexion`, `/inscription`,
+`/mot-de-passe-oublie`, aucune violation de CSP, aucun débordement à 1440 et
+500 px.
+
+⚠️ **CE QUI N'A PAS ÉTÉ JOUÉ EN PRODUCTION** : inscription, mot de passe oublié
+et changement de mot de passe avec un vrai jeton. Même code, même mécanisme,
+mais pas constaté.
+
+⚠️ **UN CHROME HEADLESS NE REÇOIT JAMAIS DE JETON RÉEL** : Cloudflare lui
+demande de cocher la case — c'est son travail. Les contrôles automatisés
+peuvent prouver que le widget est servi, jamais qu'il valide. Seul un vrai
+navigateur le peut.
+
+⚠️ **LE PREMIER BUILD N'AVAIT PAS LA CLÉ** : composant servi, clé absente de
+tous les chunks, donc aucun widget. Variable posée pendant que le build tournait
+déjà — le piège de Google du 23 sept. Contrôle qui tranche : chercher
+`0x4AAAAAAGxClxohFvlW1kBh` dans les `/_next/static/chunks/*.js` servis.
 
 **La sonde qui tranche** (lecture seule, clé `anon`) : un `POST
 /auth/v1/token?grant_type=password` sans jeton, avec un faux compte. Captcha
