@@ -4812,11 +4812,20 @@ navigateur du titulaire · widget servi sur `/connexion`, `/inscription`,
 `/mot-de-passe-oublie`, aucune violation de CSP, aucun débordement à 1440 et
 500 px.
 
-**Inscription et mot de passe oublié éprouvés par le titulaire** le même jour,
-avec un vrai jeton — déclaration de l'utilisateur, pas une mesure de ma part.
+**Inscription, mot de passe oublié et changement de mot de passe (Paramètres >
+Sécurité) éprouvés par le titulaire** le même jour, avec un vrai jeton —
+déclaration de l'utilisateur, pas une mesure de ma part. Les quatre parcours
+protégés sont donc validés.
 
-⚠️ **CE QUI N'A PAS ÉTÉ JOUÉ EN PRODUCTION** : le changement de mot de passe
-(Paramètres > Sécurité). Même mécanisme, mais pas constaté.
+⚠️ **L'INSCRIPTION N'A CRÉÉ AUCUN COMPTE** (0 compte créé dans les 48 h,
+mesuré) : l'adresse avait sans doute déjà un compte, et Supabase répond alors
+« vérifiez vos emails » sans rien créer. Le Captcha a bien laissé passer la
+demande ; une inscription NEUVE de bout en bout n'a pas été constatée.
+
+⚠️ **CES PARCOURS NE PEUVENT PAS ÊTRE JOUÉS PAR UN AGENT EN PRODUCTION** : il
+faudrait saisir un mot de passe sur le site de production, et un Chrome
+automatisé n'obtient de toute façon aucun jeton réel. Les faire faire par le
+titulaire.
 
 ⚠️ **UN CHROME HEADLESS NE REÇOIT JAMAIS DE JETON RÉEL** : Cloudflare lui
 demande de cocher la case — c'est son travail. Les contrôles automatisés
