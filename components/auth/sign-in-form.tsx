@@ -56,7 +56,10 @@ export function SignInForm({ googleEnabled = false }: { googleEnabled?: boolean 
         setCaptchaReset((n) => n + 1);
         return;
       }
-      router.replace(next && next.startsWith('/') ? next : '/dashboard');
+      // `//exemple.com` est une URL absolue déguisée que le navigateur suit
+      // vers un autre domaine : on l'écarte comme `cheminInterne` côté serveur.
+      const retour = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
+      router.replace(retour);
       router.refresh();
     });
   }
