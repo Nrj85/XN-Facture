@@ -21,20 +21,31 @@ tables_sans_rls as (
   where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
 ),
 policies_anon as (
+  -- Exception voulue : site_testimonials_select_anon laisse anon lire les
+  -- témoignages PUBLIÉS pour le site vitrine (migration 0016). Toute AUTRE
+  -- policy visant anon/public reste signalée.
   select count(*) n
   from pg_policies
   where schemaname = 'public'
     and (roles::text[] && array['anon','public']::text[])
+    and policyname <> 'site_testimonials_select_anon'
 ),
 fn_anon as (
-  -- Fonctions SECURITY DEFINER exécutables par anon. set_marketing_preference
-  -- est la SEULE exception voulue (désabonnement depuis un lien d'email, sans
-  -- session) : on l'exclut du compte.
+  -- Fonctions SECURITY DEFINER réellement APPELABLES par anon via l'API et qui
+  -- ne devraient pas l'être. On écarte :
+  --  · les fonctions de déclencheur (trigger/event_trigger) : PostgREST ne les
+  --    expose jamais, donc le droit d'exécution de anon est sans effet. Cela
+  --    couvre aussi rls_auto_enable(), une fonction de Supabase (pas la nôtre) ;
+  --  · deux exceptions VOULUES, appelables par anon avec un secret en argument
+  --    et non par une session : set_marketing_preference (jeton de désabonnement,
+  --    0012) et pilote_stats (clé du pilote n8n hashée en SHA-256, 0027).
+  -- Toute AUTRE fonction SECDEF appelable par anon reste signalée.
   select count(*) n
   from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
   where ns.nspname = 'public' and p.prosecdef
     and has_function_privilege('anon', p.oid, 'EXECUTE')
-    and p.proname <> 'set_marketing_preference'
+    and p.prorettype not in ('pg_catalog.trigger'::regtype, 'pg_catalog.event_trigger'::regtype)
+    and p.proname not in ('set_marketing_preference', 'pilote_stats')
 ),
 fn_sans_searchpath as (
   select count(*) n
@@ -97,8 +108,9 @@ order by c.relrowsecurity, c.relname;
 
 
 -- =============== BLOC 3 — DÉTAIL : policies et roles visés ===================
--- Attendu : TOUTES les lignes montrent roles = {authenticated}. Toute policy
--- portant {anon} ou {public} est à revoir.
+-- Attendu : les lignes montrent roles = {authenticated}, à l'exception voulue
+-- de site_testimonials_select_anon (lecture publique des témoignages publiés).
+-- Toute AUTRE policy portant {anon} ou {public} est à revoir.
 select tablename, policyname, cmd, roles::text as roles, qual as using_expr
 from pg_policies
 where schemaname = 'public'
@@ -106,8 +118,11 @@ order by tablename, cmd, policyname;
 
 
 -- ========= BLOC 4 — DÉTAIL : droit EXECUTE de anon (LE contrôle qui tranche) ==
--- anon_execute doit etre false PARTOUT, sauf set_marketing_preference (true,
--- voulu). proacl : une entree commencant par « = » (grantee vide) = PUBLIC.
+-- anon_execute doit etre false, SAUF trois cas voulus (true) :
+--   · set_marketing_preference (jeton de désabonnement, 0012),
+--   · pilote_stats            (clé du pilote n8n, 0027),
+--   · rls_auto_enable         (fonction event_trigger de Supabase, non exposée).
+-- proacl : une entree commencant par « = » (grantee vide) = PUBLIC.
 select p.proname,
        pg_get_function_identity_arguments(p.oid) as args,
        p.prosecdef as security_definer,
